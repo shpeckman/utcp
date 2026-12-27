@@ -1,6 +1,7 @@
 require "json"
 require "json-schema"
 require "log"
+require "mcp"
 require "uri"
 
 # Calls tools directly over their native protocols, as described by UTCP manuals.
@@ -31,7 +32,6 @@ require "./utcp/utcp/search"
 require "./utcp/utcp/config"
 require "./utcp/utcp/protocol"
 require "./utcp/utcp/client"
-require "./utcp/utcp/environment"
 require "./utcp/openapi"
 require "./utcp/http"
 require "./utcp/sse"

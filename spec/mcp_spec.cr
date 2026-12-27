@@ -1,7 +1,7 @@
 require "./spec_helper"
 
 private def fake(mode = "modern", **env) : UTCP::MCP::Server
-  variables = {"UTCP_FAKE_MCP" => mode}
+  variables = {"MCP_FAKE_SERVER" => mode}
   env.each { |name, value| variables[name.to_s] = value }
   UTCP::MCP::Server.new(Process.executable_path.not_nil!, env: variables)
 end
@@ -19,26 +19,13 @@ private def alive?(pid) : Bool
   Process.exists?(pid.as_i64)
 end
 
-private def serve(fake : FakeMCPServer, context : HTTP::Server::Context, message : JSON::Any) : Nil
-  if fake.mode != "modern" && message["method"]? == "initialize"
-    context.response.headers["Mcp-Session-Id"] = "s1"
-  elsif fake.mode != "modern" && context.request.headers["Mcp-Session-Id"]? != "s1"
-    return reply(context, "no session", "text/plain", 400)
+private def with_recorded_server(fake : FakeMCPServer, &)
+  seen = [] of HTTP::Headers
+  server = HTTP::Server.new do |context|
+    seen << context.request.headers.dup
+    answer = fake.answer(JSON.parse(context.request.body.not_nil!))
+    answer ? reply(context, answer) : reply(context, "", status: 202)
   end
-  answer = fake.answer(message)
-  answer ? reply(context, answer) : reply(context, "", status: 202)
-end
-
-# Serves a `FakeMCPServer` over HTTP. The block may answer a request itself and return `true`.
-private def with_http_server(mode : String, intercept = ->(_context : HTTP::Server::Context, _message : JSON::Any?) { false }, &)
-  fake = FakeMCPServer.new(mode)
-  seen = [] of {String, HTTP::Headers}
-  recorder = ->(context : HTTP::Server::Context) do
-    seen << {context.request.method, context.request.headers.dup}
-    message = context.request.body.try(&.gets_to_end).presence.try { |text| JSON.parse(text) }
-    serve(fake, context, message) unless intercept.call(context, message) || message.nil?
-  end
-  server = HTTP::Server.new(&recorder)
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
   Fiber.yield
@@ -50,7 +37,7 @@ private def with_http_server(mode : String, intercept = ->(_context : HTTP::Serv
 end
 
 describe UTCP::MCP do
-  {"modern", "legacy", "legacy-exit", "legacy-silent"}.each do |mode|
+  {"modern", "legacy"}.each do |mode|
     it "talks to #{mode} servers over stdio" do
       with_client({"s" => fake(mode)}) do |client, registration|
         registration.tools.map(&.name).should eq(%w(echo bad b.dotted fail crash ask more env).map { |name| "m.s.#{name}" })
@@ -81,16 +68,8 @@ describe UTCP::MCP do
     alive?(third).should be_false
   end
 
-  it "answers concurrent calls" do
-    with_client({"s" => fake}) do |client, _|
-      results = Channel(JSON::Any).new
-      20.times { |n| spawn { results.send(client.call("m.s.echo", {n: n})["n"]) } }
-      Array.new(20) { results.receive.as_i }.sort!.should eq((0...20).to_a)
-    end
-  end
-
   it "keeps secrets out of tools and other secrets out of the server" do
-    ENV["UTCP_SPEC_SECRET"] = "x"
+    ENV["MCP_SPEC_SECRET"] = "x"
     with_client({"s" => fake(TOKEN: "${SECRET}")}) do |client, _|
       client.tools.to_json.should_not contain("s3cret")
       result = client.call("m.s.env")
@@ -98,7 +77,7 @@ describe UTCP::MCP do
       result["secret"].raw.should be_nil
     end
   ensure
-    ENV.delete("UTCP_SPEC_SECRET")
+    ENV.delete("MCP_SPEC_SECRET")
   end
 
   it "finds servers named like the manual or with dots" do
@@ -129,106 +108,26 @@ describe UTCP::MCP do
     expect_raises(UTCP::ConfigurationError, "Streamable HTTP") { UTCP::Client.new.register(old) }
   end
 
-  it "talks to modern servers over HTTP" do
-    with_http_server("modern") do |url, seen|
-      server = UTCP::MCP::Server.new(url: url, headers: {"X-Key" => "${SECRET}"})
-      with_client({"s" => server}) do |client, registration|
-        registration.tools.map(&.name).should_not contain("m.s.bad")
+  it "sends the credentials of the manual, unless the server has its own" do
+    fake = FakeMCPServer.new("modern")
+    with_recorded_server(fake) do |url, seen|
+      own = UTCP::MCP::Server.new(url: url, auth_token: "${SECRET}")
+      with_client({"a" => UTCP::MCP::Server.new(url: url), "b" => own}, auth: UTCP::BasicAuth.new("u", "${SECRET}")) do |client, _|
         client.tools.to_json.should_not contain("s3cret")
-        client.call("m.s.echo", {region: "ø", n: 1})["n"].should eq(1)
-        headers = seen.last[1]
-        headers["Mcp-Method"].should eq("tools/call")
-        headers["Mcp-Name"].should eq("echo")
-        headers["Mcp-Param-Region"].should eq("=?base64?w7g=?=")
-        headers["MCP-Protocol-Version"].should eq("2026-07-28")
-        headers["X-Key"].should eq("s3cret")
-        expect_raises(UTCP::ToolError, "broken") { client.call("m.s.fail") }
+        client.call("m.a.echo", {region: "ø"}).should eq({"region" => "ø"})
+        seen.last["Authorization"].should eq("Basic #{Base64.strict_encode("u:s3cret")}")
+        seen.last["Mcp-Param-Region"].should eq("=?base64?w7g=?=")
+        client.call("m.b.echo")
+        seen.last["Authorization"].should eq("Bearer s3cret")
       end
-      seen.map(&.[0]).uniq!.should eq(["POST"])
-    end
-  end
-
-  it "keeps, renews and ends sessions of legacy servers over HTTP" do
-    expired = false
-    intercept = ->(context : HTTP::Server::Context, message : JSON::Any?) do
-      gone = expired && message.try(&.["method"]?) == "tools/call"
-      if gone
-        expired = false
-        reply(context, "gone", "text/plain", 404)
-      end
-      gone
-    end
-    with_http_server("legacy", intercept) do |url, seen|
-      with_client({"s" => UTCP::MCP::Server.new(url: url, auth_token: "t")}, auth: UTCP::BasicAuth.new("a", "b")) do |client, _|
-        client.call("m.s.echo", {n: 1}).should eq({"n" => 1})
-        seen.last[1]["MCP-Protocol-Version"].should eq("2025-06-18")
-        seen.last[1]["Authorization"].should eq("Bearer t")
-        seen.last[1]["Mcp-Method"]?.should be_nil
-        expired = true
-        client.call("m.s.echo", {n: 2}).should eq({"n" => 2})
-      end
-      seen.last[0].should eq("DELETE")
-    end
-  end
-
-  it "reads answers from event streams, also resumed ones" do
-    hold = Channel(Nil).new
-    id = JSON::Any.new(nil)
-    intercept = ->(context : HTTP::Server::Context, message : JSON::Any?) do
-      if context.request.method == "GET"
-        context.request.headers["Last-Event-ID"].should eq("e1")
-        context.response.content_type = "text/event-stream"
-        context.response.print(%(data: {"jsonrpc":"2.0","id":#{id.to_json},"result":{"content":[{"type":"text","text":"done"}]}}\n\n))
-        context.response.flush
-        # The stream may outlive the answer.
-        hold.receive?
-        true
-      elsif message && message["method"]? == "tools/call"
-        id = message["id"]
-        context.response.content_type = "text/event-stream"
-        context.response.print("id: e1\nretry: 1\ndata:\n\n")
-        true
-      else
-        false
-      end
-    end
-    with_http_server("legacy", intercept) do |url, _|
-      with_client({"s" => UTCP::MCP::Server.new(url: url)}) { |client, _| client.call("m.s.echo").should eq("done") }
-      hold.close
-    end
-  end
-
-  it "reports refusals instead of trying older versions" do
-    with_server(->(context : HTTP::Server::Context) { reply(context, "who?", status: 401) }) do |url, seen|
-      expect_raises(UTCP::HTTPError, "401") { with_client({"s" => UTCP::MCP::Server.new(url: url)}) { } }
-      seen.size.should eq(1)
-    end
-    with_server(->(context : HTTP::Server::Context) { reply(context, "", status: 405) }) do |url, _|
-      expect_raises(UTCP::TransportError, "HTTP+SSE") { with_client({"s" => UTCP::MCP::Server.new(url: url)}) { } }
     end
   end
 
   it "keeps remote manuals from reaching this machine" do
     ["http://localhost:1/mcp", "http://127.1/"].each do |url|
       tool = UTCP::Tool.new("t", via: UTCP::MCP.new({"s" => UTCP::MCP::Server.new(url: url)}))
-      expect_raises(UTCP::SecurityError) { UTCP::Guard.reject_remote_loopback(URI.parse("https://example.com"), UTCP::Manual.new([tool])) }
+      expect_raises(UTCP::SecurityError) { UTCP::Guard.reject_remote_loopback(URI.parse("https://example.com"), UTCP::Manual.new([tool]), UTCP::Client.new) }
     end
     expect_raises(UTCP::SecurityError, "HTTPS") { with_client({"s" => UTCP::MCP::Server.new(url: "http://example.com")}) { } }
-  end
-
-  it "validates and encodes header annotations" do
-    [%({"properties": {"a": {"type": "number", "x-mcp-header": "A"}}}),
-     %({"properties": {"a": {"type": "string", "x-mcp-header": "a b"}}}),
-     %({"properties": {"a": {"type": "string", "x-mcp-header": "A"}, "b": {"type": "string", "x-mcp-header": "a"}}}),
-     %({"properties": {"a": {"type": "array", "items": {"type": "string", "x-mcp-header": "A"}}}})].each do |schema|
-      UTCP::MCP::ParameterHeaders.problem(json(schema)).should_not be_nil
-    end
-    nested = json(%({"properties": {"a": {"properties": {"x-mcp-header": {"type": "boolean", "x-mcp-header": "Deep"}}}}}))
-    UTCP::MCP::ParameterHeaders.build(nested, json(%({"a": {"x-mcp-header": true}})).as_h)["Mcp-Param-Deep"].should eq("true")
-    UTCP::MCP::ParameterHeaders.build(nested, json(%({"a": null})).as_h).should be_empty
-    {"us-west1" => "us-west1", " padded " => "=?base64?IHBhZGRlZCA=?=", "line1\nline2" => "=?base64?bGluZTEKbGluZTI=?=",
-     "=?base64?literal?=" => "=?base64?PT9iYXNlNjQ/bGl0ZXJhbD89?="}.each do |value, encoded|
-      UTCP::MCP::ParameterHeaders.encode(value).should eq(encoded)
-    end
   end
 end

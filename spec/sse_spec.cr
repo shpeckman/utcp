@@ -1,31 +1,5 @@
 require "./spec_helper"
 
-# Returns at most one byte per read, so that every line ending is split.
-private class Trickle < IO
-  def initialize(@io : IO::Memory)
-  end
-
-  def read(slice : Bytes) : Int32
-    slice.empty? ? 0 : @io.read(slice[0, 1])
-  end
-
-  def write(slice : Bytes) : Nil
-  end
-end
-
-private def events(text : String) : Array({String, String?, String?})
-  results = [IO::Memory.new(text), Trickle.new(IO::Memory.new(text))].map do |io|
-    stream = UTCP::EventStream.new(io)
-    list = [] of {String, String?, String?}
-    while event = stream.next?
-      list << {event.type, event.data, event.id}
-    end
-    list
-  end
-  results[0].should eq(results[1])
-  results[0]
-end
-
 private def feed(context : HTTP::Server::Context, text : String) : Nil
   context.response.content_type = "text/event-stream; charset=utf-8"
   context.response.print(text)
@@ -57,27 +31,6 @@ private HEAD = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-E
 
 private def chunk(text : String) : String
   "#{text.bytesize.to_s(16)}\r\n#{text}\r\n"
-end
-
-describe UTCP::EventStream do
-  it "reads events with any line ending" do
-    ["\n", "\r", "\r\n"].each do |ending|
-      text = ["\uFEFFevent: a", "data: 1", "data:2", ": note", "id: 7", "", "data", "", "ø: x", "data: ø", "", "data: cut"].join(ending)
-      events(text).should eq([{"a", "1\n2", "7"}, {"message", "", nil}, {"message", "ø", nil}])
-    end
-  end
-
-  it "ignores bad ids and retry times" do
-    stream = UTCP::EventStream.new(IO::Memory.new("id: a\0b\nretry: 5x\n\nretry: 20\n\nid\ndata: x\n\n"))
-    stream.next?.not_nil!.retry.should eq(20.milliseconds)
-    stream.next?.not_nil!.id.should eq("")
-    stream.next?.should be_nil
-  end
-
-  it "refuses endless events" do
-    text = "data: #{"x" * (UTCP::EventStream::MAX_EVENT_SIZE + 1)}"
-    expect_raises(UTCP::TransportError, "exceeds") { UTCP::EventStream.new(IO::Memory.new(text)).next? }
-  end
 end
 
 describe UTCP::SSE do

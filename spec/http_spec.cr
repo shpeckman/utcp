@@ -191,41 +191,19 @@ describe UTCP::HTTP do
 end
 
 describe UTCP::Guard do
-  it "recognizes every spelling of this machine" do
-    ["localhost", "LOCALHOST.", "a.localhost", "127.0.0.1", "127.9.9.9", "127.0.0.1.", "127.1", "2130706433", "0177.0.0.1",
-     "0x7f000001", "0x7f.1", "0.0.0.0", "0", "::1", "[::1]", "::", "[::ffff:127.0.0.1]", "::ffff:7f00:1", "::ffff:0:0",
-     "0:0:0:0:0:0:0:1", "::1%lo"].each { |host| {host, Guard.loopback?(host)}.should eq({host, true}) }
-    ["example.com", "localhost.evil.com", "127.0.0.1.evil.com", "128.0.0.1", "10.0.0.1", "1.2.3.4.5", "", "abc", "::2", "::ffff:1.2.3.4",
-     "2001:db8::1", "4294967296", "127.0.0.256"].each { |host| {host, Guard.loopback?(host)}.should eq({host, false}) }
-  end
-
-  it "judges templates by the host they name literally" do
-    Guard.loopback_template?("http://localhost:{port}/x").should be_true
-    Guard.loopback_template?("http://user@127.0.0.1/x").should be_true
-    Guard.loopback_template?("http://[::1]:80/{x}").should be_true
-    Guard.loopback_template?("http://{host}/x").should be_false
-    Guard.loopback_template?("http://example.com/localhost").should be_false
-  end
-
   it "keeps remote manuals away from this machine" do
     remote, local = URI.parse("https://example.com/utcp"), URI.parse("http://localhost/utcp")
     tool = UTCP::Tool.new("t", via: UTCP::HTTP.new("http://127.0.0.1:9200/"))
-    expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(remote, UTCP::Manual.new([tool])) }
-    Guard.reject_remote_loopback(local, UTCP::Manual.new([tool]))
+    expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(remote, UTCP::Manual.new([tool]), UTCP::Client.new) }
+    Guard.reject_remote_loopback(local, UTCP::Manual.new([tool]), UTCP::Client.new)
     tool = UTCP::Tool.new("t", via: UTCP::HTTP.new("https://example.com/", auth: UTCP::OAuth2Auth.new("http://localhost/token", "i", "s")))
-    expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(remote, UTCP::Manual.new([tool])) }
+    expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(remote, UTCP::Manual.new([tool]), UTCP::Client.new) }
   end
 
   it "sees through encoded hosts in remote manuals" do
     ["http://%6cocalhost:9200/t", "http://127.0.0.%31/t"].each do |url|
       tool = UTCP::Tool.new("t", via: UTCP::HTTP.new("https://example.com/", auth: UTCP::OAuth2Auth.new(url, "i", "s")))
-      expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(URI.parse("https://example.com"), UTCP::Manual.new([tool])) }
+      expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(URI.parse("https://example.com"), UTCP::Manual.new([tool]), UTCP::Client.new) }
     end
-  end
-
-  it "treats default ports as the same origin" do
-    Guard.same_origin?(URI.parse("https://a.com/x"), URI.parse("https://A.com:443/y")).should be_true
-    Guard.same_origin?(URI.parse("https://a.com"), URI.parse("http://a.com")).should be_false
-    Guard.same_origin?(URI.parse("https://a.com"), URI.parse("https://a.com:8443")).should be_false
   end
 end

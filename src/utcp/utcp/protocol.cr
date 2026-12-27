@@ -38,6 +38,15 @@ abstract class UTCP::Protocol
     {"auth_tools"}
   end
 
+  # Returns the URLs that calls through *template* connect to; `url` and the token URL by default.
+  #
+  # Manuals from remote servers are refused when one of them names this machine.
+  # *template* may be malformed.
+  def urls(template : CallTemplate) : Array(String)
+    token_url = template.raw["auth"]?.try(&.as_h?).try(&.["token_url"]?)
+    {template.raw["url"]?, token_url}.compact_map { |value| value.try(&.as_s?) }.to_a
+  end
+
   # Releases what is held for *manual*, whose registration ended or failed.
   #
   # In `#discover` the name of the manual is `CallTemplate#name`; tools carry it as the
