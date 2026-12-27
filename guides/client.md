@@ -1,4 +1,29 @@
+---
+title: Using tools
+description: Protocols, variables, credentials, validation, OpenAPI and errors
+tags: [utcp, client]
+---
+
 # Using tools
+
+## Configuration file
+
+A client can load a `utcp.json`, the format shared by all UTCP implementations:
+
+```json
+{
+  "variables": {"weather_API_KEY": "$WEATHER_KEY"},
+  "load_variables_from": [{"variable_loader_type": "dotenv", "env_file_path": ".env"}],
+  "manual_call_templates": [
+    {"name": "weather", "call_template_type": "http", "url": "https://example.com/utcp"}
+  ]
+}
+```
+
+```crystal
+client = UTCP::Client.new("utcp.json")
+client.failures # manuals that could not be loaded, by name
+```
 
 ## Allowed protocols
 

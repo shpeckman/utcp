@@ -1,3 +1,9 @@
+---
+title: Adding a protocol
+description: How to support another call template type
+tags: [protocols, extending]
+---
+
 # Adding a protocol
 
 Subclass `UTCP::Protocol` and register it under its `call_template_type`. Each client creates its own instance.
