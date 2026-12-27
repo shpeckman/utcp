@@ -7,19 +7,9 @@ Supported protocols: `http`, `text` and `file`. OpenAPI 2.0, 3.0 and 3.1 specifi
 ## Installation
 
 ```yaml
-# shard.yml
 dependencies:
   utcp:
     path: /path/to/utcp
-```
-
-utcp needs a json-schema with `check_patterns`, which is not released yet. Until then, point to a checkout of it:
-
-```yaml
-# shard.override.yml
-dependencies:
-  json-schema:
-    path: /path/to/json-schema
 ```
 
 ## Quick start
