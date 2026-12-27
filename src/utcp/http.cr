@@ -48,4 +48,7 @@ end
 
 require "./http/guard"
 require "./http/transport"
+require "./http/request"
+require "./http/authenticator"
+require "./http/event_stream"
 require "./http/protocol"

@@ -50,6 +50,10 @@ end
 class UTCP::TransportError < UTCP::Error
 end
 
+# Raised when a server answers in a way its protocol does not allow.
+class UTCP::InvalidResponse < UTCP::Error
+end
+
 # Raised when a server answers with a status of 400 or above.
 class UTCP::HTTPError < UTCP::TransportError
   getter status : Int32

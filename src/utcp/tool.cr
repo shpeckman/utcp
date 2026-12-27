@@ -55,6 +55,14 @@ class UTCP::Tool
     dup.tap(&.name = name)
   end
 
+  # :nodoc:
+  def with(call_template : CallTemplate) : Tool
+    dup.tap(&.call_template = call_template)
+  end
+
+  protected def call_template=(@call_template : CallTemplate)
+  end
+
   protected def name=(@name : String)
   end
 
