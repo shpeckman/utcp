@@ -25,4 +25,4 @@ end
 UTCP::Protocol.register("shout") { ShoutProtocol.new }
 ```
 
-Variables in `template` are already replaced and arguments are validated. Override `#stream` to yield partial results (with `yield`, not a captured `&block`), `#literal_fields` to protect fields from variable replacement, `#release` to end what is kept for one manual, and `#close` to release everything. Raise subclasses of `UTCP::Error`.
+Variables in `template` are already replaced and arguments are validated. Override `#stream` to yield partial results (with `yield`, not a captured `&block`), `#literal_fields` to protect fields from variable replacement, `#urls` if the template names URLs elsewhere than in `url`, so that remote manuals cannot point them at this machine, `#release` to end what is kept for one manual, and `#close` to release everything. Raise subclasses of `UTCP::Error`.

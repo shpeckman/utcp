@@ -17,16 +17,16 @@ class UTCP::Authenticator
     when APIKeyAuth
       raise ConfigurationError.new("API key for #{auth.var_name} is empty") if auth.api_key.empty?
       case auth.location
-      in .header? then Request.set_header(headers, auth.var_name, auth.api_key)
+      in .header? then Guarded::HTTP.set_header(headers, auth.var_name, auth.api_key)
       in .query?  then query[auth.var_name] = auth.api_key
       in .cookie?
         cookie = "#{auth.var_name}=#{auth.api_key}"
-        Request.set_header(headers, "Cookie", headers["Cookie"]?.try { |others| "#{others}; #{cookie}" } || cookie)
+        Guarded::HTTP.set_header(headers, "Cookie", headers["Cookie"]?.try { |others| "#{others}; #{cookie}" } || cookie)
       end
     when BasicAuth
       headers["Authorization"] = basic(auth.username, auth.password)
     when OAuth2Auth
-      Request.set_header(headers, "Authorization", "Bearer #{token(auth)}")
+      Guarded::HTTP.set_header(headers, "Authorization", "Bearer #{token(auth)}")
     end
   end
 
@@ -47,7 +47,7 @@ class UTCP::Authenticator
 
   # Servers accept client credentials in the body, in a header, or both.
   private def fetch_token(auth : OAuth2Auth) : Token
-    uri = Request.parse(auth.token_url)
+    uri = Guarded::URL.parse(auth.token_url)
     form = URI::Params{"grant_type" => "client_credentials"}
     auth.scope.try { |scope| form["scope"] = scope unless scope.empty? }
     headers = ::HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/json"}
@@ -64,14 +64,14 @@ class UTCP::Authenticator
 
   private def request_token(uri : URI, headers : ::HTTP::Headers, form : URI::Params) : Token
     now = Time.instant
-    response = Transport.request("POST", uri, "OAuth2 token", headers: headers, body: form.to_s)
+    response = Guarded::HTTP.request("POST", uri, "OAuth2 token", headers: headers, body: form.to_s)
     answer = JSON.parse(response.body).as_h?
     value = answer.try(&.["access_token"]?).try(&.as_s?)
-    raise TransportError.new("#{Guard.describe(uri)} returned no access_token") unless value
+    raise TransportError.new("#{Guarded::URL.describe(uri)} returned no access_token") unless value
     seconds = answer.try(&.["expires_in"]?).try { |any| any.as_i64? || any.as_s?.try(&.to_i64?) }
     # Without a lifetime the token is kept, as the reference implementation does.
     Token.new(value, seconds.try { |count| now + count.clamp(0, 31_536_000).seconds - EXPIRY_MARGIN })
   rescue ex : JSON::ParseException
-    raise TransportError.new("#{Guard.describe(uri)} returned an invalid token response", ex)
+    raise TransportError.new("#{Guarded::URL.describe(uri)} returned an invalid token response", ex)
   end
 end

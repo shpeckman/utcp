@@ -1,5 +1,5 @@
 # Must come first: it may turn this program into a server.
-require "./fake_mcp_server"
+require "../lib/mcp/spec/support/fake_mcp_server"
 require "spec"
 require "http/server"
 require "../src/utcp"

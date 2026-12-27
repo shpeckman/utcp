@@ -151,6 +151,12 @@ class UTCP::Client
     @protocols.each_value(&.close)
   end
 
+  # :nodoc:
+  def urls(template : CallTemplate) : Array(String)
+    # Tools of unknown protocols cannot be called.
+    @protocols[template.type]?.try(&.urls(template)) || [] of String
+  end
+
   private def prepare(name : String, arguments, &)
     entry, tool = find(name) || raise ToolNotFound.new("Tool not found: #{name}")
     type = tool.call_template.type

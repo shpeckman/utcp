@@ -40,7 +40,7 @@ class UTCP::SSEProtocol < UTCP::Protocol
   @authenticator = Authenticator.new
 
   def discover(template : CallTemplate, client : Client) : Manual
-    Request.discover(template.options(SSE), "GET", template, @authenticator)
+    Request.discover(template.options(SSE), "GET", template, client, @authenticator)
   end
 
   def call(tool : Tool, template : CallTemplate, arguments : Hash(String, JSON::Any), client : Client) : JSON::Any
@@ -48,8 +48,8 @@ class UTCP::SSEProtocol < UTCP::Protocol
     size = 0
     each_event(tool, template, arguments) do |data|
       size += data.bytesize
-      if size > Transport::MAX_RESPONSE_SIZE
-        raise TransportError.new("Events of #{tool.name} exceed #{Transport::MAX_RESPONSE_SIZE} bytes; use Client#stream")
+      if size > Guarded::HTTP::MAX_RESPONSE_SIZE
+        raise TransportError.new("Events of #{tool.name} exceed #{Guarded::HTTP::MAX_RESPONSE_SIZE} bytes; use Client#stream")
       end
       events << parse(data)
     end
@@ -83,7 +83,7 @@ class UTCP::SSEProtocol < UTCP::Protocol
       begin
         # How a server tells clients to stop reconnecting.
         return if connection.status == 204
-        events = EventStream.new(connection.body)
+        events = Guarded::EventStream.new(connection.body)
         loop do
           event = advance(events)
           case event
@@ -93,7 +93,7 @@ class UTCP::SSEProtocol < UTCP::Protocol
               raise TransportError.new("#{context}: connection lost: #{event.message}", event)
             end
             break
-          in EventStream::Event
+          in Guarded::EventStream::Event
             event.id.try { |id| last_id = id }
             event.retry.try { |span| delay = span }
             data = event.data
@@ -109,17 +109,17 @@ class UTCP::SSEProtocol < UTCP::Protocol
   end
 
   # Returns connection failures, to tell them from errors in the caller's block.
-  private def advance(events : EventStream) : EventStream::Event | Exception | Nil
+  private def advance(events : Guarded::EventStream) : Guarded::EventStream::Event | Exception | Nil
     events.next?
   rescue ex : IO::Error | OpenSSL::Error
     ex
   end
 
-  private def connect(request : Request::Prepared, context : String, last_id : String?) : Transport::Stream
+  private def connect(request : Request::Prepared, context : String, last_id : String?) : Guarded::HTTP::Stream
     headers = request.headers.dup
     headers["Accept"] = "text/event-stream"
-    last_id.presence.try { |id| Request.set_header(headers, "Last-Event-ID", id) }
-    stream = Transport.open(request.body ? "POST" : "GET", request.uri, context, headers: headers, body: request.body, compress: false)
+    last_id.presence.try { |id| Guarded::HTTP.set_header(headers, "Last-Event-ID", id) }
+    stream = Guarded::HTTP.open(request.body ? "POST" : "GET", request.uri, context, headers: headers, body: request.body, compress: false)
     begin
       stream.idle_timeout = 30.seconds
       stream.check

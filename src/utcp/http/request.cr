@@ -13,15 +13,15 @@ module UTCP::Request
     headers = headers(options.headers)
     options.header_fields.try &.each do |name|
       next unless value = arguments.delete(name)
-      set_header(headers, name, text(value)) unless value.raw.nil?
+      Guarded::HTTP.set_header(headers, name, text(value)) unless value.raw.nil?
     end
     body = options.body_field.try { |name| arguments.delete(name) }
     body = nil if body.try(&.raw.nil?)
 
-    uri = parse(expand(options.url, arguments))
+    uri = Guarded::URL.parse(expand(options.url, arguments))
     # Checked before any token is fetched for the request.
-    Guard.ensure_secure(uri, context)
-    Guard.ensure_loopback_declared(options.url, uri, context)
+    Guarded::URL.ensure_secure(uri, context)
+    Guarded::URL.ensure_loopback_declared(options.url, uri, context)
 
     query = URI::Params.new
     arguments.each { |name, value| add_parameter(query, name, value) }
@@ -32,55 +32,32 @@ module UTCP::Request
       headers["Content-Type"] ||= content_type
       payload = encode(body, headers["Content-Type"])
     end
-    Prepared.new(add_query(uri, query), headers, payload)
+    Prepared.new(Guarded::URL.add_query(uri, query), headers, payload)
   end
 
   # Fetches the document that a manual's call template points to.
-  def self.discover(options : HTTP | SSE, method : String, template : CallTemplate, authenticator : Authenticator) : Manual
+  def self.discover(options : HTTP | SSE, method : String, template : CallTemplate, client : Client, authenticator : Authenticator) : Manual
     context = "Discovery"
     headers, query = headers(options.headers), URI::Params.new
-    uri = parse(options.url)
-    Guard.ensure_secure(uri, context)
+    uri = Guarded::URL.parse(options.url)
+    Guarded::URL.ensure_secure(uri, context)
     authenticator.apply(options.auth, headers, query)
-    response = Transport.request(method, add_query(uri, query), context, headers: headers, timeout: 10.seconds)
+    response = Guarded::HTTP.request(method, Guarded::URL.add_query(uri, query), context, headers: headers, timeout: 10.seconds)
 
     # Judged by where it came from in the end: a local URL may redirect to a remote one.
     manual = Document.manual(response.body, source_url: response.uri.to_s, auth_tools: template.raw["auth_tools"]?)
-    Guard.reject_remote_loopback(response.uri, manual)
+    Guard.reject_remote_loopback(response.uri, manual, client)
     manual
   end
 
   def self.headers(values : Hash(String, String)?) : ::HTTP::Headers
     headers = ::HTTP::Headers.new
-    values.try &.each { |name, value| set_header(headers, name, value) }
+    values.try &.each { |name, value| Guarded::HTTP.set_header(headers, name, value) }
     headers
-  end
-
-  def self.set_header(headers : ::HTTP::Headers, name : String, value : String) : Nil
-    headers[name] = value
-  rescue ex : ArgumentError
-    raise SecurityError.new("Header #{name.inspect} has an invalid name or value", ex)
-  end
-
-  def self.parse(url : String) : URI
-    URI.parse(url)
-  rescue ex : URI::Error
-    raise ConfigurationError.new("Invalid URL #{url.partition('?')[0].inspect}", ex)
-  end
-
-  def self.add_query(uri : URI, params : URI::Params) : URI
-    return uri if params.empty?
-    uri = uri.dup
-    uri.query = {uri.query.presence, params.to_s}.reject(Nil).join('&')
-    uri
   end
 
   def self.text(value : JSON::Any) : String
     value.as_s? || value.to_json
-  end
-
-  def self.media_type(content_type : String) : String
-    content_type.partition(';')[0].strip.downcase
   end
 
   def self.json?(type : String) : Bool
@@ -120,7 +97,7 @@ module UTCP::Request
   end
 
   private def self.encode(body : JSON::Any, content_type : String) : String
-    type = media_type(content_type)
+    type = Guarded::HTTP.media_type(content_type)
     return body.to_json if json?(type)
     if type == "application/x-www-form-urlencoded" && (fields = body.as_h?)
       params = URI::Params.new
