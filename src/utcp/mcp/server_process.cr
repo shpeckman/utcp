@@ -69,7 +69,12 @@ class UTCP::MCP::ServerProcess
     !@lock.synchronize { @pending.delete(id) }.nil?
   end
 
+  # Returns an error with what the server printed last, which explains why it exited.
   def exit_error : TransportError
+    select
+    when @drained.receive?
+    when timeout(GRACE)
+    end
     errors = @errors.strip
     TransportError.new("MCP server exited#{": #{errors}" unless errors.empty?}")
   end
@@ -110,11 +115,6 @@ class UTCP::MCP::ServerProcess
     end
   rescue IO::Error
   ensure
-    # What the server printed last explains why it exited.
-    select
-    when @drained.receive?
-    when timeout(200.milliseconds)
-    end
     pending = @lock.synchronize do
       @closed = true
       @pending.values.tap { @pending.clear }
