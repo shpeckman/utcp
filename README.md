@@ -9,7 +9,7 @@ Supported protocols: `http`, `text` and `file`. OpenAPI 2.0, 3.0 and 3.1 specifi
 ```yaml
 dependencies:
   utcp:
-    path: /path/to/utcp
+    github: shpeckman/utcp
 ```
 
 ## Quick start

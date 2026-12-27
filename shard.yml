@@ -1,5 +1,5 @@
 name: utcp
-version: 0.1.0
+version: 0.1.1
 
 authors:
   - shpeckman
@@ -13,4 +13,4 @@ crystal: ">= 1.23.0-dev"
 dependencies:
   json-schema:
     github: shpeckman/json-schema
-    branch: main
+    version: ~> 2.4.2
