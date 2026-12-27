@@ -15,4 +15,4 @@ shards install
 crystal spec
 ```
 
-json-schema follows its `main` branch until a release has `check_patterns`. Treat manuals, specifications and responses as untrusted. Update the relevant guide when changing public behavior.
+Treat manuals, specifications and responses as untrusted. Update the relevant guide when changing public behavior.

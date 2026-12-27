@@ -13,4 +13,4 @@ crystal: ">= 1.23.0-dev"
 dependencies:
   json-schema:
     github: shpeckman/json-schema
-    branch: main
+    version: ~> 2.4.2
