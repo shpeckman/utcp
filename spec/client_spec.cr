@@ -135,6 +135,14 @@ describe UTCP::Client do
     error.name.should eq("m_WORD")
   end
 
+  it "keeps a manual from reaching the variables of one with a longer name" do
+    client = UTCP::Client.new(UTCP::Config.new(variables: {"a__b_KEY" => "secret"}))
+    manual = %({"tools": [{"name": "t", "tool_call_template": {"call_template_type": "file", "file_path": "${_b_KEY}"}}]})
+    client.register(UTCP::Text.new(manual, allowed_communication_protocols: ["file"]), name: "a")
+    expect_raises(UTCP::SecurityError, "underscore") { client.call("a.t") }
+    expect_raises(UTCP::SecurityError, "underscore") { client.required_variables("a.t") }
+  end
+
   it "keeps going when a manual cannot be loaded" do
     config = UTCP::Config.new(manual_call_templates: [
       UTCP::CallTemplate.from(UTCP::HTTP.new("http://127.0.0.1:1/utcp", name: "down")),

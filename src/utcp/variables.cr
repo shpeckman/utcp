@@ -64,8 +64,14 @@ module UTCP
 
     # Variables of a manual are prefixed with its name, so that no manual can read the
     # secrets of another. There is no fallback to the plain name for the same reason.
+    #
+    # Names with a leading underscore are refused: `_b_KEY` in `a` would be `KEY` in `a_b`.
     def self.qualify(name : String, manual : String?) : String
-      manual ? "#{manual.gsub("_", "__")}_#{name}" : name
+      return name unless manual
+      if name.starts_with?('_')
+        raise SecurityError.new("Manual #{manual} references #{name}, but variables of manuals may not start with an underscore")
+      end
+      "#{manual.gsub("_", "__")}_#{name}"
     end
 
     def resolve(template : CallTemplate, manual : String, literal : Enumerable(String)) : CallTemplate

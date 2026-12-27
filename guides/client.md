@@ -17,7 +17,7 @@ Relative paths start from the client's `root`, the current directory by default.
 
 ## Variables
 
-Call templates reference variables as `${NAME}` or `$NAME`. Those of a manual are prefixed with its name, with underscores doubled: `${KEY}` in the manual `my_api` is `my__api_KEY`. There is no fallback to `KEY`, so one manual cannot read the secrets of another.
+Call templates reference variables as `${NAME}` or `$NAME`. Those of a manual are prefixed with its name, with underscores doubled: `${KEY}` in the manual `my_api` is `my__api_KEY`. There is no fallback to `KEY`, so one manual cannot read the secrets of another. For the same reason, names in manuals may not start with an underscore.
 
 Values come from `variables` in the configuration, then the dotenv files, then the environment. Values in `variables` may reference others without a prefix.
 
@@ -61,6 +61,8 @@ Specifications loaded as text or from a file need `base_url` if they name no abs
 
 Left out, with a count in the log at warning level and the reasons at debug level: multipart bodies, file uploads, required cookies and operations that refer to other files. Bundle a specification split over several files first.
 
+Parameter styles are not supported: `style`, `explode`, `deepObject` and the `collectionFormat` of 2.0 are ignored. Lists always repeat the parameter, and objects inside query parameters and forms are sent as JSON. Tools that need another style, such as those of Stripe with nested fields, pass validation but may be refused by the server.
+
 ## Errors
 
 Every error derives from `UTCP::Error`: `ConfigurationError`, `VariableNotFound`, `InvalidManual`, `ToolNotFound`, `ProtocolNotAllowed`, `InvalidArguments`, `InvalidToolSchema`, `SecurityError`, `TransportError` and `HTTPError`, which has the `status` and `body`.
@@ -69,4 +71,5 @@ Every error derives from `UTCP::Error`: `ConfigurationError`, `VariableNotFound`
 
 - `post_processing` and tool repositories other than `in_memory` are rejected.
 - `text` content is taken literally: variables in it are not replaced.
+- Variables of manuals may not start with an underscore, which Python resolves to those of another manual.
 - `security: []` makes an OpenAPI operation public, and a body is required only if the specification says so.

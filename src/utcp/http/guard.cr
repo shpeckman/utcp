@@ -30,7 +30,7 @@ module UTCP
         raw = tool.call_template.raw
         {raw["url"]?, raw["auth"]?.try(&.as_h?).try(&.["token_url"]?)}.each do |value|
           url = value.try(&.as_s?)
-          next unless url && loopback_template?(url)
+          next unless url && (loopback_template?(url) || loopback_url?(url))
           raise SecurityError.new("Manual from #{describe(source)} points tool #{tool.name} at this machine (#{url})")
         end
       end
@@ -63,6 +63,13 @@ module UTCP
       host = authority.rpartition('@')[2]
       host = host.starts_with?('[') ? host.partition(']')[0] : host.partition(':')[0]
       !host.includes?('{') && loopback?(host)
+    end
+
+    # Parsing decodes the host, which `loopback_template?` reads verbatim.
+    private def self.loopback_url?(url : String) : Bool
+      loopback?(URI.parse(url))
+    rescue URI::Error
+      false
     end
 
     def self.same_origin?(a : URI, b : URI) : Bool

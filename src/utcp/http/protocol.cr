@@ -38,6 +38,7 @@ module UTCP
         set_header(headers, name, text(value)) unless value.raw.nil?
       end
       body = http.body_field.try { |name| arguments.delete(name) }
+      body = nil if body.try(&.raw.nil?)
 
       uri = parse(expand(http.url, arguments))
       # Checked before any token is fetched for the request.

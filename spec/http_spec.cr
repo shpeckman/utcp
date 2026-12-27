@@ -17,6 +17,8 @@ describe UTCP::HTTP do
       request.headers["X-Arg"].should eq("5")
       request.headers["Content-Type"].should eq("application/json")
       request.body.should eq(%({"n":1}))
+      client.call("m.t", {id: 1, body: nil})
+      seen.last.body.should be_empty
     end
   end
 
@@ -212,6 +214,13 @@ describe UTCP::Guard do
     Guard.reject_remote_loopback(local, UTCP::Manual.new([tool]))
     tool = UTCP::Tool.new("t", via: UTCP::HTTP.new("https://example.com/", auth: UTCP::OAuth2Auth.new("http://localhost/token", "i", "s")))
     expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(remote, UTCP::Manual.new([tool])) }
+  end
+
+  it "sees through encoded hosts in remote manuals" do
+    ["http://%6cocalhost:9200/t", "http://127.0.0.%31/t"].each do |url|
+      tool = UTCP::Tool.new("t", via: UTCP::HTTP.new("https://example.com/", auth: UTCP::OAuth2Auth.new(url, "i", "s")))
+      expect_raises(UTCP::SecurityError) { Guard.reject_remote_loopback(URI.parse("https://example.com"), UTCP::Manual.new([tool])) }
+    end
   end
 
   it "treats default ports as the same origin" do

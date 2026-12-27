@@ -48,7 +48,11 @@ module UTCP
         tools = [] of Tool
         skipped = 0
         object(@document["paths"]?).each do |path, value|
-          item = resolve(value)
+          unless item = @schemas.resolve(value).try(&.as_h?)
+            skipped += 1
+            Log.debug { "Skipped OpenAPI path #{path}: cannot resolve it" }
+            next
+          end
           METHODS.each do |method|
             next unless operation = item[method]?
             begin
@@ -59,7 +63,7 @@ module UTCP
             end
           end
         end
-        Log.warn { "Skipped #{skipped} OpenAPI operations that cannot be called, see the debug log" } if skipped > 0
+        Log.warn { "Skipped #{skipped} OpenAPI operations or paths that cannot be called, see the debug log" } if skipped > 0
         Manual.new(tools)
       end
 
