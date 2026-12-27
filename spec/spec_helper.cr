@@ -1,3 +1,5 @@
+# Must come first: it may turn this program into a server.
+require "./fake_mcp_server"
 require "spec"
 require "http/server"
 require "../src/utcp"
@@ -47,6 +49,6 @@ end
 def client_for(via, inputs = nil, variables = {} of String => String) : UTCP::Client
   manual = UTCP::Manual.new([UTCP::Tool.new("t", inputs: inputs, via: via)])
   client = UTCP::Client.new(UTCP::Config.new(variables: variables))
-  client.register(UTCP::Text.new(manual.to_json, allowed_communication_protocols: ["http", "text"]), name: "m")
+  client.register(UTCP::Text.new(manual.to_json, allowed_communication_protocols: ["cli", "http", "mcp", "sse", "text"]), name: "m")
   client
 end

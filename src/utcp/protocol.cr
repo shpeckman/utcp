@@ -27,8 +27,8 @@ abstract class UTCP::Protocol
   abstract def call(tool : Tool, template : CallTemplate, arguments : Hash(String, JSON::Any), client : Client) : JSON::Any
 
   # Yields each part of the result as it arrives; the whole result at once by default.
-  def stream(tool : Tool, template : CallTemplate, arguments : Hash(String, JSON::Any), client : Client, &block : JSON::Any ->) : Nil
-    block.call(call(tool, template, arguments, client))
+  def stream(tool : Tool, template : CallTemplate, arguments : Hash(String, JSON::Any), client : Client, & : JSON::Any ->) : Nil
+    yield call(tool, template, arguments, client)
   end
 
   # Returns the template fields in which variables are left alone.
@@ -36,6 +36,13 @@ abstract class UTCP::Protocol
   # Credentials for generated tools stay references, so that tools never hold secrets.
   def literal_fields : Enumerable(String)
     {"auth_tools"}
+  end
+
+  # Releases what is held for *manual*, whose registration ended or failed.
+  #
+  # In `#discover` the name of the manual is `CallTemplate#name`; tools carry it as the
+  # first part of theirs.
+  def release(manual : String) : Nil
   end
 
   # Releases connections and other resources.

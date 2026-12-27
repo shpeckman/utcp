@@ -2,7 +2,7 @@
 
 Crystal client for the [Universal Tool Calling Protocol](https://www.utcp.io/). A *manual* describes tools and how to reach them; the client then calls each tool directly over its own protocol, without a wrapper server.
 
-Supported protocols: `http`, `text` and `file`. OpenAPI 2.0, 3.0 and 3.1 specifications work as manuals.
+Supported protocols: `http`, `sse`, `cli`, `mcp`, `text` and `file`. OpenAPI 2.0, 3.0 and 3.1 specifications work as manuals.
 
 ## Installation
 

@@ -50,6 +50,20 @@ end
 class UTCP::TransportError < UTCP::Error
 end
 
+# Raised when an MCP server reports that a tool failed, or refuses a request.
+class UTCP::ToolError < UTCP::Error
+  # Returns the JSON-RPC error code; `nil` when the tool itself failed.
+  getter code : Int64?
+
+  def initialize(message : String, @code : Int64? = nil)
+    super(message)
+  end
+end
+
+# Raised when a server answers in a way its protocol does not allow.
+class UTCP::InvalidResponse < UTCP::Error
+end
+
 # Raised when a server answers with a status of 400 or above.
 class UTCP::HTTPError < UTCP::TransportError
   getter status : Int32

@@ -25,8 +25,8 @@ private class EchoProtocol < UTCP::Protocol
     template.raw["word"]
   end
 
-  def stream(tool : UTCP::Tool, template : UTCP::CallTemplate, arguments : Hash(String, JSON::Any), client : UTCP::Client, &block : JSON::Any ->) : Nil
-    2.times { block.call(template.raw["word"]) }
+  def stream(tool : UTCP::Tool, template : UTCP::CallTemplate, arguments : Hash(String, JSON::Any), client : UTCP::Client, & : JSON::Any ->) : Nil
+    2.times { yield template.raw["word"] }
   end
 end
 

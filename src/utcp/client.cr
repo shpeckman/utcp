@@ -38,6 +38,7 @@ class UTCP::Client
     @variables = Variables.new(config.variables, config.load_variables_from, @root)
     @protocols = Protocol.create_all
     @entries = {} of String => Entry
+    @registering = Set(String).new
     @lock = Mutex.new
     register_all(config.manual_call_templates)
   end
@@ -51,16 +52,30 @@ class UTCP::Client
     template = CallTemplate.from(source)
     name = (name || template.name || Random::Secure.hex(16)).gsub(/[^a-zA-Z0-9_]/, '_')
     raise ConfigurationError.new("Manual name is empty") if name.empty?
-    raise duplicate(name) if @lock.synchronize { @entries.has_key?(name) }
+    if @lock.synchronize { @entries.has_key?(name) || !@registering.add?(name) }
+      raise ConfigurationError.new("Manual #{name} is already registered")
+    end
+    begin
+      load(template.with("name", JSON::Any.new(name)), name)
+    rescue ex
+      release(name)
+      raise ex
+    ensure
+      @lock.synchronize { @registering.delete(name) }
+    end
+  end
 
-    template = template.with("name", JSON::Any.new(name))
+  private def load(template : CallTemplate, name : String) : Registration
     protocol = protocol(template)
-    manual = protocol.discover(@variables.resolve(template, name, protocol.literal_fields), self)
+    resolved = @variables.resolve(template, name, protocol.literal_fields)
+    manual = protocol.discover(resolved, self)
 
     tools = {} of String => Tool
     rejected = [] of {Tool, String}
     allowed = template.allowed_protocols
     manual.tools.each do |tool|
+      # Tools reached like the manual itself must not keep the values of its variables.
+      tool = tool.with(template) if tool.call_template.raw.same?(resolved.raw)
       tool = tool.rename("#{name}.#{tool.name}") unless tool.name.starts_with?("#{name}.")
       if !allowed.includes?(tool.call_template.type)
         rejected << {tool, "protocol #{tool.call_template.type} is not in allowed_communication_protocols"}
@@ -72,16 +87,15 @@ class UTCP::Client
     end
     rejected.each { |tool, reason| Log.warn { "Rejected tool #{tool.name}: #{reason}" } }
 
-    @lock.synchronize do
-      raise duplicate(name) if @entries.has_key?(name)
-      @entries[name] = Entry.new(template, tools)
-    end
+    @lock.synchronize { @entries[name] = Entry.new(template, tools) }
     Registration.new(name, tools.values, rejected)
   end
 
   # Removes a manual and its tools. Returns `false` when there is none named *name*.
   def deregister(name : String) : Bool
-    @lock.synchronize { !@entries.delete(name).nil? }
+    return false unless @lock.synchronize { @entries.delete(name) }
+    release(name)
+    true
   end
 
   # Returns the tools of all registered manuals.
@@ -118,9 +132,11 @@ class UTCP::Client
   end
 
   # Calls the tool *name* and yields the parts of its result as they arrive.
-  def stream(name : String, arguments = NamedTuple.new, &block : JSON::Any ->) : Nil
+  #
+  # Leaving the block with `break` ends the call.
+  def stream(name : String, arguments = NamedTuple.new, & : JSON::Any ->) : Nil
     prepare(name, arguments) do |protocol, tool, template, values|
-      protocol.stream(tool, template, values, self, &block)
+      protocol.stream(tool, template, values, self) { |part| yield part }
     end
   end
 
@@ -170,8 +186,9 @@ class UTCP::Client
       "No protocol registered for #{template.type.inspect}, available: #{@protocols.keys.sort!.join(", ")}")
   end
 
-  private def duplicate(name : String) : ConfigurationError
-    ConfigurationError.new("Manual #{name} is already registered")
+  # Tools of a manual can use other protocols than the manual itself.
+  private def release(name : String) : Nil
+    @protocols.each_value(&.release(name))
   end
 
   private def register_all(templates : Array(CallTemplate)) : Nil

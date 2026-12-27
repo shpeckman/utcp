@@ -26,13 +26,19 @@ module UTCP::Guard
   def self.reject_remote_loopback(source : URI, manual : Manual) : Nil
     return if loopback?(source)
     manual.tools.each do |tool|
-      raw = tool.call_template.raw
-      {raw["url"]?, raw["auth"]?.try(&.as_h?).try(&.["token_url"]?)}.each do |value|
-        url = value.try(&.as_s?)
+      urls(tool.call_template.raw).each do |value|
+        url = value.as_s?
         next unless url && (loopback_template?(url) || loopback_url?(url))
         raise SecurityError.new("Manual from #{describe(source)} points tool #{tool.name} at this machine (#{url})")
       end
     end
+  end
+
+  private def self.urls(raw : Hash(String, JSON::Any)) : Array(JSON::Any)
+    urls = [raw["url"]?, raw["auth"]?.try(&.as_h?).try(&.["token_url"]?)]
+    servers = raw["config"]?.try(&.as_h?).try(&.["mcpServers"]?).try(&.as_h?)
+    servers.try &.each_value { |server| urls << server.as_h?.try(&.["url"]?) }
+    urls.compact
   end
 
   def self.loopback?(uri : URI) : Bool
