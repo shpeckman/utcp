@@ -1,3 +1,9 @@
+---
+title: Security
+description: What manuals can and cannot do
+tags: [security]
+---
+
 # Security
 
 Manuals and specifications are remote input that names URLs for this process to call. These rules always apply:
