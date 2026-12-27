@@ -1,4 +1,5 @@
 require "file_utils"
+require "./substitution"
 
 # :nodoc:
 #
@@ -10,8 +11,7 @@ require "file_utils"
 class UTCP::CLI::Script
   MAX_OUTPUT_SIZE = 64 * 1024 * 1024
 
-  private PLACEHOLDER = /UTCP_ARG_([a-zA-Z0-9_]+?)_UTCP_END/
-  private TICK        = 200.milliseconds
+  private TICK = 200.milliseconds
 
   # Runs the script as a job, which gives it a process group. That allows to stop
   # everything it started.
@@ -23,12 +23,6 @@ class UTCP::CLI::Script
     wait "$job"
     BASH
 
-  private enum Quote
-    None
-    Single
-    Double
-  end
-
   @variables = {} of String => String
 
   def initialize(@commands : Array(Command), @arguments : Hash(String, JSON::Any))
@@ -39,7 +33,7 @@ class UTCP::CLI::Script
   # Returns the output of the commands that are part of the result, or that of Bash itself
   # when there is none.
   def run(environment : Hash(String, String), directory : Path, timeout : Time::Span) : String
-    commands = @commands.map { |step| substitute(step.command) }
+    commands = @commands.map { |step| Substitution.apply(step.command) { |name| variable(name) } }
     bash = ::Process.find_executable("bash") || "/bin/bash"
     folder = Path[::File.tempname("utcp")]
     Dir.mkdir(folder, 0o700)
@@ -104,43 +98,6 @@ class UTCP::CLI::Script
 
   private def output_size(folder : Path) : Int64
     Dir.children(folder).sum(0_i64) { |name| ::File.info?(folder.join(name)).try(&.size) || 0_i64 }
-  end
-
-  # Replaces placeholders by references that fit the quotes around them.
-  private def substitute(command : String) : String
-    quote = Quote::None
-    position = 0
-    String.build do |io|
-      while position < command.bytesize
-        byte = command.byte_at(position)
-        # Matching within a multibyte character would raise.
-        if byte === 'U' && (match = PLACEHOLDER.match_at_byte_index(command, position, Regex::MatchOptions::ANCHORED))
-          variable = variable(match[1])
-          case quote
-          in .none?   then io << %("$) << variable << '"'
-          in .double? then io << "${" << variable << '}'
-          in .single? then io << %('"$) << variable << %("')
-          end
-          position = match.byte_end(0)
-          next
-        end
-
-        io.write_byte(byte)
-        position += 1
-        case byte
-        when '\\'.ord
-          # Inside single quotes a backslash stands for itself.
-          if !quote.single? && position < command.bytesize
-            io.write_byte(command.byte_at(position))
-            position += 1
-          end
-        when '\''.ord
-          quote = quote.single? ? Quote::None : Quote::Single unless quote.double?
-        when '"'.ord
-          quote = quote.double? ? Quote::None : Quote::Double unless quote.single?
-        end
-      end
-    end
   end
 
   private def variable(name : String) : String

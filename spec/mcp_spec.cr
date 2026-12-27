@@ -120,6 +120,9 @@ describe UTCP::MCP do
   it "keeps the servers that work" do
     broken = UTCP::MCP::Server.new("sh", ["-c", "echo no luck >&2; exit 1"])
     with_client({"x" => broken, "s" => fake}) { |_, registration| registration.tools.size.should eq(8) }
+    with_server(->(context : HTTP::Server::Context) { reply(context, "who?", status: 401) }) do |url, _|
+      with_client({"x" => UTCP::MCP::Server.new(url: url), "s" => fake}) { |_, registration| registration.tools.size.should eq(8) }
+    end
     expect_raises(UTCP::TransportError, "no luck") { with_client({"x" => broken}) { } }
     expect_raises(UTCP::ConfigurationError, "Cannot find") { with_client({"x" => UTCP::MCP::Server.new("utcp-no-such-program")}) { } }
     old = UTCP::MCP.from_json(%({"config": {"mcpServers": {"x": {"url": "https://example.com", "transport": "sse"}}}}))

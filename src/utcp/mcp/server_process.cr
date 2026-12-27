@@ -11,6 +11,8 @@ class UTCP::MCP::ServerProcess
   GRACE = 2.seconds
 
   private MAX_ERRORS = 2000
+  # Shorter than `GRACE`: a child of the server may keep the error output open.
+  private DRAIN = 1.second
 
   getter? closed : Bool = false
   @errors = ""
@@ -121,6 +123,11 @@ class UTCP::MCP::ServerProcess
     end
     pending.each(&.send(nil))
     @process.input.close rescue nil
+    # `Process#wait` closes the error output, which may hold the reason for the exit.
+    select
+    when @drained.receive?
+    when timeout(DRAIN)
+    end
     @process.wait
     @exited.close
   end

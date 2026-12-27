@@ -65,7 +65,7 @@ UTCP::Tool.new("log", inputs: LogArgs, via: UTCP::CLI.new(
 ```
 
 - Commands are Bash and run in order in one shell, so `cd` and variables carry over. A failing command does not stop the next ones.
-- `UTCP_ARG_name_UTCP_END` becomes the argument as a single value, with or without quotes around it. A command that itself evaluates its input, such as `eval` or `sh -c`, still runs what the argument contains.
+- `UTCP_ARG_name_UTCP_END` becomes the argument as a single value, with or without quotes around it. It is refused in arithmetic, backticks, `$'…'` and after here-documents. A command that itself evaluates its input, such as `eval`, `sh -c`, `let` or `[[ … -eq … ]]`, still runs what the argument contains.
 - `$CMD_0_OUTPUT` holds what the first command printed, errors included. The result is the output of the last command; `append_to_final_output` chooses others.
 - `$NAME` in commands is a shell variable. Pass configuration variables through `env_vars`.
 - Commands see only a few variables of this process, such as `PATH` and `HOME`. `inherit_env_vars` names others.

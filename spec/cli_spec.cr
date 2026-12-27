@@ -36,6 +36,28 @@ describe UTCP::CLI do
     run("echo UTCP_ARG_a_UTCP_END UTCP_ARG_b_UTCP_END", arguments: {"a" => 1, "b" => [true]}).should eq("1 [true]")
   end
 
+  it "keeps arguments whole in nested commands" do
+    arguments = {"v" => "a  b *"}
+    [%(printf %s "$(printf '<%s>' UTCP_ARG_v_UTCP_END)"),
+     %(printf %s "$(printf '<%s>' "UTCP_ARG_v_UTCP_END")"),
+     %(printf %s "$(printf "<%s>" "$(printf %s 'UTCP_ARG_v_UTCP_END')")"),
+     %(printf '<%s>' "$( (printf %s UTCP_ARG_v_UTCP_END) )"),
+     %(# don't "\nprintf '<%s>' UTCP_ARG_v_UTCP_END),
+     %(X=$((1 << (2)))\nprintf '<%s>' UTCP_ARG_v_UTCP_END),
+     %(printf '<%s>' "${NONE:-UTCP_ARG_v_UTCP_END}"),
+     %(printf '<%s>' "$(cat <<< UTCP_ARG_v_UTCP_END)")].each do |command|
+      run(command, arguments: arguments).should eq("<a  b *>")
+    end
+  end
+
+  it "refuses arguments where Bash would evaluate them" do
+    ["echo $((UTCP_ARG_v_UTCP_END + 1))", "((X = UTCP_ARG_v_UTCP_END))", "echo $[UTCP_ARG_v_UTCP_END]", "echo `echo UTCP_ARG_v_UTCP_END`",
+     %(echo "`echo "UTCP_ARG_v_UTCP_END"`"), "echo $'\\'UTCP_ARG_v_UTCP_END'", "cat <<E\nUTCP_ARG_v_UTCP_END\nE",
+     %<echo "$(case a in a) echo UTCP_ARG_v_UTCP_END;; esac)">, "echo $(( (1) + $(echo UTCP_ARG_v_UTCP_END) ))"].each do |command|
+      expect_raises(UTCP::ConfigurationError, "cannot be used") { run(command, arguments: {"v" => "a[$(echo x >&2)]"}) }
+    end
+  end
+
   it "requires every argument it uses" do
     expect_raises(UTCP::InvalidArguments, "Missing argument \"v\"") { run("echo UTCP_ARG_v_UTCP_END") }
     expect_raises(UTCP::InvalidArguments, "NUL") { run("echo UTCP_ARG_v_UTCP_END", arguments: {"v" => "a\0"}) }
