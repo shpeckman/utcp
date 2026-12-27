@@ -40,6 +40,62 @@ JSON responses are parsed; anything else is returned as a string.
 
 Credentials are `UTCP::APIKeyAuth`, `UTCP::BasicAuth` or `UTCP::OAuth2Auth` (client credentials).
 
+## Server-sent events
+
+`UTCP::SSE` places arguments like `UTCP::HTTP`, but has no default `body_field`. With a body the request is a POST, else a GET.
+
+```crystal
+client.stream("news.updates") do |event|
+  puts event
+  break if event["last"]? # ends the call
+end
+```
+
+`client.call` waits for the end of the stream and returns an array, so use `stream` for endless ones. Data that is JSON is parsed. `event_type` passes on only events of that type.
+
+A lost connection is resumed up to 5 times with `Last-Event-ID`, unless the request had a body or `reconnect` is false.
+
+## Command line
+
+```crystal
+UTCP::Tool.new("log", inputs: LogArgs, via: UTCP::CLI.new(
+  "cd UTCP_ARG_dir_UTCP_END",
+  "git log --oneline -n UTCP_ARG_count_UTCP_END",
+  env_vars: {"GIT_TOKEN" => "${TOKEN}"}))
+```
+
+- Commands are Bash and run in order in one shell, so `cd` and variables carry over. A failing command does not stop the next ones.
+- `UTCP_ARG_name_UTCP_END` becomes the argument as a single value, with or without quotes around it. A command that itself evaluates its input, such as `eval` or `sh -c`, still runs what the argument contains.
+- `$CMD_0_OUTPUT` holds what the first command printed, errors included. The result is the output of the last command; `append_to_final_output` chooses others.
+- `$NAME` in commands is a shell variable. Pass configuration variables through `env_vars`.
+- Commands see only a few variables of this process, such as `PATH` and `HOME`. `inherit_env_vars` names others.
+- Calls end after 120 seconds and discovery after 60, together with everything the commands started.
+
+As a manual, the commands print the manual or an OpenAPI specification. Bash is required; Windows is not supported.
+
+## MCP
+
+```crystal
+client.register(UTCP::MCP.new({
+  "files"  => UTCP::MCP::Server.new("npx", ["-y", "@modelcontextprotocol/server-filesystem", "/srv"]),
+  "search" => UTCP::MCP::Server.new(url: "https://example.com/mcp", auth_token: "${TOKEN}"),
+}), name: "mcp")
+
+client.call("mcp.files.read_text_file", {path: "/srv/a.txt"})
+client.close # ends the servers
+```
+
+Servers run as child processes or answer over Streamable HTTP. Protocol versions 2024-11-05 to 2026-07-28 work. A server that cannot be reached is logged and left out; registering fails when none can.
+
+- Servers keep running between calls, until `client.close` or `client.deregister`. One that exits is started again by the next call; the call it interrupted is not repeated.
+- Results are the structured content if there is any, else the content: one item alone, or an array. Text that is a JSON object or array is parsed.
+- `auth` applies to HTTP servers without an `Authorization` header or `auth_token` of their own.
+- `register_resources_as_tools` adds a tool `resource_name` for each resource.
+- A tool of a server named like the manual is `name.tool`, not `name.name.tool`.
+- `$NAME` is a configuration variable everywhere in the template, also in `args`.
+
+Not supported: the HTTP+SSE transport of 2024-11-05, WebSocket, prompts, and tools that ask for further input.
+
 ## Validation
 
 Arguments are checked against the tool's `inputs` before anything is sent. `UTCP::InvalidArguments#errors` lists the violations. Turn this off with `UTCP::Client.new(validate: false)`.
@@ -65,11 +121,14 @@ Parameter styles are not supported: `style`, `explode`, `deepObject` and the `co
 
 ## Errors
 
-Every error derives from `UTCP::Error`: `ConfigurationError`, `VariableNotFound`, `InvalidManual`, `ToolNotFound`, `ProtocolNotAllowed`, `InvalidArguments`, `InvalidToolSchema`, `SecurityError`, `TransportError` and `HTTPError`, which has the `status` and `body`.
+Every error derives from `UTCP::Error`: `ConfigurationError`, `VariableNotFound`, `InvalidManual`, `ToolNotFound`, `ProtocolNotAllowed`, `InvalidArguments`, `InvalidToolSchema`, `SecurityError`, `TransportError`, `InvalidResponse`, `ToolError` for failures an MCP server reports, and `HTTPError`, which has the `status` and `body`.
 
 ## Differences from the Python implementation
 
 - `post_processing` and tool repositories other than `in_memory` are rejected.
 - `text` content is taken literally: variables in it are not replaced.
 - Variables of manuals may not start with an underscore, which Python resolves to those of another manual.
+- Missing arguments of commands raise `InvalidArguments` instead of becoming `MISSING_ARG_name`, and `cd` lasts until the last command.
+- MCP tools that report an error raise `ToolError`, and text such as `0123` stays text.
+- Event streams follow redirects, checked like any other.
 - `security: []` makes an OpenAPI operation public, and a body is required only if the specification says so.
