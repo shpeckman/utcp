@@ -5,7 +5,7 @@ Crystal client for the Universal Tool Calling Protocol.
 ## Documentation
 
 - [Using tools](guides/client.md)
-- [Security](guides/security.md): rules that `src/utcp/http/guard.cr`, `src/utcp/http/transport.cr`, `src/utcp/environment.cr` and `src/utcp/cli/script.cr` enforce
+- [Security](guides/security.md): rules that `src/utcp/http/guard.cr`, `src/utcp/http/transport.cr`, `src/utcp/utcp/environment.cr` and `src/utcp/cli/script.cr` enforce
 - [Adding a protocol](guides/protocols.md)
 
 ## Development
