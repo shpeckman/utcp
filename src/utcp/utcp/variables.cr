@@ -19,7 +19,7 @@ struct UTCP::DotEnv
   #
   # Raises `ConfigurationError` when it cannot be read.
   def load(root : Path) : Hash(String, String)
-    DotEnv.parse(::File.read(root.join(@env_file_path)))
+    DotEnv.parse(::File.read(Path[@env_file_path].expand(root)))
   rescue ex : ::File::Error
     raise ConfigurationError.new("Cannot read variables: #{ex.message}", ex)
   end

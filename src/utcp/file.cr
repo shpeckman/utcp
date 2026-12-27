@@ -31,7 +31,7 @@ class UTCP::FileProtocol < UTCP::Protocol
   end
 
   private def read(file : File, client : Client) : String
-    ::File.read(client.root.join(file.file_path))
+    ::File.read(Path[file.file_path].expand(client.root))
   rescue ex : ::File::Error
     raise TransportError.new(ex.message, ex)
   end

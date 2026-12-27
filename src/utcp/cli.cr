@@ -94,7 +94,7 @@ class UTCP::CLIProtocol < UTCP::Protocol
     {% else %}
       cli = template.options(CLI)
       raise ConfigurationError.new("CLI call template has no commands") if cli.commands.empty?
-      directory = cli.working_dir.try { |path| client.root.join(path) } || client.root
+      directory = cli.working_dir.try { |path| Path[path].expand(client.root) } || client.root
       CLI::Script.new(cli.commands, arguments).run(Guarded::Environment.build(cli.env_vars, cli.inherit_env_vars), directory, timeout)
     {% end %}
   end

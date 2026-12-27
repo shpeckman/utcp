@@ -176,6 +176,20 @@ describe UTCP::Client do
     end
   end
 
+  it "accepts absolute paths" do
+    in_directory({"data.txt" => "data", ".env" => "m_NAME=data.txt"}) do |directory|
+      config = UTCP::Config.new(load_variables_from: [UTCP::DotEnv.new(File.join(directory, ".env"))])
+      client = UTCP::Client.new(config)
+      manual = UTCP::Manual.new([
+        UTCP::Tool.new("file", via: UTCP::File.new("#{directory}/${NAME}")),
+        UTCP::Tool.new("cli", via: UTCP::CLI.new("cat data.txt", working_dir: directory.to_s)),
+      ])
+      client.register(UTCP::Text.new(manual.to_json, allowed_communication_protocols: ["cli", "file"]), name: "m")
+      client.call("m.file").should eq("data")
+      client.call("m.cli").should eq("data")
+    end
+  end
+
   it "points users of the old text protocol to the file protocol" do
     expect_raises(UTCP::ConfigurationError, %("file")) do
       UTCP::Client.new.register({call_template_type: "text", file_path: "x.json"}, name: "m")
