@@ -12,6 +12,8 @@ dependencies:
     github: shpeckman/utcp
 ```
 
+Needs Crystal 1.20.3 or newer. Older versions do not limit what YAML aliases expand to, so a small OpenAPI specification could use up all memory.
+
 ## Quick start
 
 ```crystal
